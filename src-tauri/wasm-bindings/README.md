@@ -83,6 +83,8 @@ Windows fixes carried forward from the experiment and validated here:
 - JavaScript-based C++ exceptions (`-fexceptions`) are enabled at compile and
   link time instead of native Wasm exception instructions, which Safari 15.0–15.1
   does not support.
+- Cargo's Emscripten linker shim removes the deprecated `-sWASM_BIGINT` argument
+  injected by Rust 1.98.1 before invoking `em++`.
 - WASM SIMD is disabled in Rust, Emscripten, and the Skia source build because
   Safari added SIMD support in 16.4.
 

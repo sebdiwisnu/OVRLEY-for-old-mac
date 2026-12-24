@@ -36,7 +36,7 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: wasm-javascript-exceptions
+          key: wasm-javascript-exceptions-no-bigint
           workspaces: 'src-tauri/wasm-bindings -> ../target/wasm-bindings'
 
       - name: Cache Safari-compatible Skia bundle build
@@ -45,7 +45,7 @@ jobs:
           path: |
             src-tauri/target/wasm-toolchain
             vendor/skia-wasm
-          key: wasm-skia-safari-15-javascript-exceptions-${{ hashFiles('scripts/wasm/build-skia.mjs', 'scripts/wasm/build.mjs', 'rust-toolchain.toml') }}
+          key: wasm-skia-safari-15-javascript-exceptions-no-bigint-${{ hashFiles('scripts/wasm/build-skia.mjs', 'scripts/wasm/build.mjs', 'scripts/wasm/emscripten-linker.mjs', 'rust-toolchain.toml') }}
 
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14

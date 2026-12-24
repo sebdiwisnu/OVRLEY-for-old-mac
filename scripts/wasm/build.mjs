@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -42,16 +42,30 @@ export function toolchainEnvironment() {
   for (const file of [emcc, emxx, emar]) {
     if (!existsSync(file)) throw new Error(`Required SDK executable missing: ${file}`)
   }
+  const linkerShimDir = join(root, 'src-tauri', 'target', 'wasm-toolchain', 'bin')
+  const linkerScript = join(root, 'scripts', 'wasm', 'emscripten-linker.mjs')
+  mkdirSync(linkerShimDir, { recursive: true })
+  let wasmLinker
+  if (process.platform === 'win32') {
+    wasmLinker = join(linkerShimDir, 'emxx-linker.cmd')
+    writeFileSync(wasmLinker, `@"${process.execPath}" "${linkerScript}" %*\r\n`)
+  } else {
+    wasmLinker = join(linkerShimDir, 'emxx-linker')
+    const quoteShellArg = (value) => `'${value.replaceAll("'", "'\\''")}'`
+    writeFileSync(wasmLinker, `#!/bin/sh\nexec ${quoteShellArg(process.execPath)} ${quoteShellArg(linkerScript)} "$@"\n`)
+    chmodSync(wasmLinker, 0o755)
+  }
   const env = {
     ...process.env,
     EMSDK: emsdk,
     EM_CONFIG: join(emsdk, '.emscripten'),
     EMCC_CFLAGS: wasmCflags.join(' '),
     CARGO_TARGET_DIR: join(root, 'src-tauri', 'target', 'wasm-bindings'),
-    CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER: emxx,
+    CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER: wasmLinker,
     CC_wasm32_unknown_emscripten: emcc,
     CXX_wasm32_unknown_emscripten: emxx,
     AR_wasm32_unknown_emscripten: emar,
+    OVRLEY_EMSCRIPTEN_LINKER: emxx,
     PATH: [process.env.PYTHON && dirname(resolve(root, process.env.PYTHON)), emscripten, join(emsdk, 'upstream', 'bin'), process.env.PATH]
       .filter(Boolean)
       .join(delimiter),
