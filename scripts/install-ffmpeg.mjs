@@ -27,7 +27,7 @@ const binaryPath = join(binDir, binaryName)
 const probeBinaryPath = join(binDir, probeBinaryName)
 const requiredEncoders =
   process.platform === 'darwin'
-    ? ['prores_ks', 'qtrle', 'prores_videotoolbox', 'h264_videotoolbox', 'hevc_videotoolbox']
+    ? ['prores_ks', 'qtrle', 'libx264', 'prores_videotoolbox', 'h264_videotoolbox', 'hevc_videotoolbox']
     : process.platform === 'win32' || process.platform === 'linux'
       ? ['prores_ks', 'qtrle', 'h264_qsv', 'hevc_qsv']
       : ['prores_ks', 'qtrle']
@@ -264,8 +264,7 @@ function hasRequiredFfmpegFeatures(path) {
     }
   }
 
-  const hwaccels =
-    requiredHwaccels.length > 0 ? execFfmpeg(path, ['-hide_banner', '-hwaccels'], { encoding: 'utf8' }) : null
+  const hwaccels = requiredHwaccels.length > 0 ? execFfmpeg(path, ['-hide_banner', '-hwaccels'], { encoding: 'utf8' }) : null
   if (hwaccels && hwaccels.status !== 0) {
     return {
       usable: false,
@@ -275,8 +274,7 @@ function hasRequiredFfmpegFeatures(path) {
 
   const missingEncoders = requiredEncoders.filter((encoder) => !hasListedFeature(encoders.stdout, encoder))
   const missingFilters = requiredFilters.filter((filter) => !hasListedFeature(filters.stdout, filter))
-  const missingHwaccels =
-    hwaccels === null ? [] : requiredHwaccels.filter((hwaccel) => !hasListedFeature(hwaccels.stdout, hwaccel))
+  const missingHwaccels = hwaccels === null ? [] : requiredHwaccels.filter((hwaccel) => !hasListedFeature(hwaccels.stdout, hwaccel))
   if (missingEncoders.length > 0 || missingFilters.length > 0 || missingHwaccels.length > 0) {
     return {
       usable: false,

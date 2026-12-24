@@ -175,7 +175,10 @@ pub(super) fn probe_encoder(
     encoder: &EncoderMetadata,
 ) -> bool {
     match encoder.probe_kind {
-        ProbeKind::NullSource => probe_null_source_encoder(ffmpeg_path, encoder),
+        ProbeKind::NullSource => probe_null_source_encoder(ffmpeg_path, encoder, None),
+        ProbeKind::NullSourceWithPixelFormat(pixel_format) => {
+            probe_null_source_encoder(ffmpeg_path, encoder, Some(pixel_format))
+        }
         ProbeKind::TransparentProfile(codec_id) => {
             probe_transparent_profile_encoder(ffmpeg_path, encoder, codec_id)
         }
@@ -186,8 +189,17 @@ pub(super) fn probe_encoder(
 }
 
 /// Runs the common one-frame null-source probe used by ordinary encoders.
-fn probe_null_source_encoder(ffmpeg_path: &Path, encoder: &EncoderMetadata) -> bool {
-    let args = vec![
+fn probe_null_source_encoder(
+    ffmpeg_path: &Path,
+    encoder: &EncoderMetadata,
+    pixel_format: Option<&str>,
+) -> bool {
+    let args = null_source_probe_args(encoder, pixel_format);
+    probe_codec(encoder.ffmpeg_name, ffmpeg_path, &args)
+}
+
+fn null_source_probe_args(encoder: &EncoderMetadata, pixel_format: Option<&str>) -> Vec<String> {
+    let mut args = vec![
         "-hide_banner".to_string(),
         "-loglevel".to_string(),
         "error".to_string(),
@@ -195,6 +207,11 @@ fn probe_null_source_encoder(ffmpeg_path: &Path, encoder: &EncoderMetadata) -> b
         "lavfi".to_string(),
         "-i".to_string(),
         "nullsrc=s=256x256:d=1".to_string(),
+    ];
+    if let Some(pixel_format) = pixel_format {
+        args.extend(["-vf".to_string(), format!("format={pixel_format}")]);
+    }
+    args.extend([
         "-c:v".to_string(),
         encoder.ffmpeg_name.to_string(),
         "-frames:v".to_string(),
@@ -202,8 +219,8 @@ fn probe_null_source_encoder(ffmpeg_path: &Path, encoder: &EncoderMetadata) -> b
         "-f".to_string(),
         "null".to_string(),
         "-".to_string(),
-    ];
-    probe_codec(encoder.ffmpeg_name, ffmpeg_path, &args)
+    ]);
+    args
 }
 
 /// Reuses a transparent profile's device, filter, and encoder fragments.
@@ -325,6 +342,32 @@ pub(super) fn find_vaapi_device() -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::encode::ffmpeg::catalog::EncoderId;
+
+    #[test]
+    fn videotoolbox_probes_use_the_nv12_format_used_by_composite_encoding() {
+        for encoder in [EncoderId::H264Videotoolbox, EncoderId::HevcVideotoolbox] {
+            let metadata = encoder.metadata();
+            let ProbeKind::NullSourceWithPixelFormat(pixel_format) = metadata.probe_kind else {
+                panic!("VideoToolbox encoder probe must declare its pixel format");
+            };
+            let args = null_source_probe_args(metadata, Some(pixel_format));
+
+            assert!(args.windows(2).any(|pair| pair == ["-vf", "format=nv12"]));
+            assert!(args
+                .windows(2)
+                .any(|pair| pair == ["-c:v", metadata.ffmpeg_name]));
+        }
+    }
+
+    #[test]
+    fn software_encoder_probes_keep_the_default_input_format() {
+        let metadata = EncoderId::Libx264.metadata();
+        let args = null_source_probe_args(metadata, None);
+
+        assert!(!args.iter().any(|arg| arg == "-vf"));
+        assert!(args.windows(2).any(|pair| pair == ["-c:v", "libx264"]));
+    }
 
     #[test]
     #[cfg(windows)]

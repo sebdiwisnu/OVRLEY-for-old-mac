@@ -47,6 +47,7 @@ impl EncoderId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProbeKind {
     NullSource,
+    NullSourceWithPixelFormat(&'static str),
     TransparentProfile(TransparentCodecId),
     VaapiDevice,
 }
@@ -267,12 +268,12 @@ pub const ENCODERS: &[EncoderMetadata] = &[
     EncoderMetadata {
         id: EncoderId::H264Videotoolbox,
         ffmpeg_name: "h264_videotoolbox",
-        probe_kind: ProbeKind::NullSource,
+        probe_kind: ProbeKind::NullSourceWithPixelFormat("nv12"),
     },
     EncoderMetadata {
         id: EncoderId::HevcVideotoolbox,
         ffmpeg_name: "hevc_videotoolbox",
-        probe_kind: ProbeKind::NullSource,
+        probe_kind: ProbeKind::NullSourceWithPixelFormat("nv12"),
     },
     EncoderMetadata {
         id: EncoderId::H264Vaapi,

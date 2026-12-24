@@ -31,6 +31,7 @@ use crate::encode::debug::video::{
     write_sample_frame, write_timing_summary,
 };
 use crate::encode::ffmpeg::binary::resolve_ffmpeg_binary;
+use crate::encode::ffmpeg::catalog::CompositeCodecId;
 use crate::encode::ffmpeg::composite::CompositeEncoding;
 use crate::encode::ffmpeg::composite_profiles::composite_profile;
 use crate::encode::ffmpeg::transparent_profiles::transparent_profile;
@@ -145,6 +146,15 @@ pub(crate) fn encode_video(
         VideoEncodingRequest::Transparent(_) => Some(create_debug_dir(paths)?),
         VideoEncodingRequest::Composite { .. } => None,
     };
+    let mut composite_fallback = match &request {
+        VideoEncodingRequest::Composite { render, source }
+            if videotoolbox_fallback_profile(render.requested_codec_id).is_some() =>
+        {
+            Some((render.clone(), *source))
+        }
+        VideoEncodingRequest::Composite { .. } => None,
+        VideoEncodingRequest::Transparent(_) => None,
+    };
     let input_format = match &request {
         VideoEncodingRequest::Transparent(_) => input_pixel_format()?,
         VideoEncodingRequest::Composite { .. } => "rgba".into(),
@@ -174,7 +184,7 @@ pub(crate) fn encode_video(
         },
         &mut prepare_profiler,
     )?;
-    let (encoding, atlas) = match request {
+    let (mut encoding, atlas) = match request {
         // Every composite graph overlays the planned atlas slot by slot, in the
         // placement its filter stack plans.
         VideoEncodingRequest::Composite { render, source } => {
@@ -213,7 +223,7 @@ pub(crate) fn encode_video(
     } else {
         Vec::new()
     };
-    let prepare_timings = prepare_profiler.summary();
+    let mut prepare_timings = prepare_profiler.summary();
     if let Some(directory) = &debug_dir {
         write_prepare_summary(
             directory,
@@ -235,7 +245,7 @@ pub(crate) fn encode_video(
         }
         Ok(())
     };
-    let outcome = run_frame_pipeline(
+    let outcome = match run_frame_pipeline(
         &binary,
         &export,
         frame_plan,
@@ -244,7 +254,68 @@ pub(crate) fn encode_video(
         &encoding,
         Arc::new(EncoderMonitor::default()),
         Some(&observe),
-    )?;
+    ) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            let fallback_codec = match &encoding {
+                VideoEncoding::Composite(plan) if is_videotoolbox_failure(&error) => {
+                    videotoolbox_fallback_profile(plan.ffmpeg_settings.codec_id)
+                }
+                _ => None,
+            };
+            let Some((mut render, source)) = composite_fallback.take() else {
+                return Err(error);
+            };
+            let Some(fallback_codec) = fallback_codec else {
+                return Err(error);
+            };
+
+            let fallback_message = format!(
+                "VideoToolbox failed; retrying with CPU ({}).",
+                fallback_codec.metadata().external_name
+            );
+            log::warn!("{fallback_message} Original error: {error}");
+            controller.set_preparing_message(fallback_message);
+            render.requested_codec_id = fallback_codec;
+            let fallback_atlas = export.plan_atlas(
+                &frame_indices,
+                fallback_codec.metadata().filter_stack_kind.slot_placement(),
+                &mut prepare_profiler,
+            )?;
+            let fallback_atlas = export.prepare_atlas(fallback_atlas, &mut prepare_profiler)?;
+            let fallback_encoding = VideoEncoding::Composite(CompositeEncoding::new(
+                size,
+                render,
+                fallback_atlas.plan(),
+                source.has_audio,
+                source.audio_bit_rate,
+                source.rotation_degrees,
+                source.color,
+                target,
+            )?);
+            let fallback_frame_plan =
+                fallback_encoding.frame_plan(fallback_atlas, size, target.path(), &input_format);
+            let fallback_outcome = run_frame_pipeline(
+                &binary,
+                &export,
+                fallback_frame_plan,
+                controller,
+                target,
+                &fallback_encoding,
+                Arc::new(EncoderMonitor::default()),
+                Some(&observe),
+            )
+            .map_err(|fallback_error| {
+                CoreError::Encode(format!(
+                    "VideoToolbox failed: {error}. CPU fallback {} also failed: {fallback_error}",
+                    fallback_codec.metadata().profile_name
+                ))
+            })?;
+            encoding = fallback_encoding;
+            prepare_timings = prepare_profiler.summary();
+            fallback_outcome
+        }
+    };
     // Encoding has committed the output. Diagnostic IO must not turn that
     // completed file into a failed job with a retained, unreported output.
     let diagnostics = match &encoding {
@@ -277,6 +348,57 @@ pub(crate) fn encode_video(
         log::warn!("Could not write completed render diagnostics: {error}");
     }
     Ok(target.filename().to_owned())
+}
+
+fn is_videotoolbox_failure(error: &CoreError) -> bool {
+    let diagnostics = match error {
+        CoreError::Ffmpeg { stderr, .. } => stderr.as_str(),
+        CoreError::Encode(message) => message.as_str(),
+        _ => return false,
+    };
+    diagnostics.to_ascii_lowercase().contains("videotoolbox")
+}
+
+fn videotoolbox_fallback_profile(codec: CompositeCodecId) -> Option<CompositeCodecId> {
+    match codec {
+        CompositeCodecId::MacH264 => Some(CompositeCodecId::SoftwareH264),
+        CompositeCodecId::MacHevc => Some(CompositeCodecId::SoftwareHevc),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod videotoolbox_fallback_tests {
+    use super::*;
+
+    #[test]
+    fn retries_only_when_ffmpeg_diagnostics_identify_videotoolbox() {
+        assert!(is_videotoolbox_failure(&CoreError::Encode(
+            "FFmpeg stderr:\n[h264_videotoolbox] Error creating compression session".into()
+        )));
+        assert!(!is_videotoolbox_failure(&CoreError::Encode(
+            "Input file does not exist".into()
+        )));
+        assert!(!is_videotoolbox_failure(&CoreError::Render(
+            "VideoToolbox is unrelated to this render error".into()
+        )));
+    }
+
+    #[test]
+    fn maps_videotoolbox_profiles_to_the_matching_software_encoder() {
+        assert_eq!(
+            videotoolbox_fallback_profile(CompositeCodecId::MacH264),
+            Some(CompositeCodecId::SoftwareH264)
+        );
+        assert_eq!(
+            videotoolbox_fallback_profile(CompositeCodecId::MacHevc),
+            Some(CompositeCodecId::SoftwareHevc)
+        );
+        assert_eq!(
+            videotoolbox_fallback_profile(CompositeCodecId::SoftwareH264),
+            None
+        );
+    }
 }
 
 fn input_pixel_format() -> CoreResult<String> {
