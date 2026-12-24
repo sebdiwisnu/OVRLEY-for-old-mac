@@ -10,22 +10,8 @@
 /* Muted overlay grid background pattern (checkerboard style) */
 .bg-overlay-grid-muted {
   background-image:
-    linear-gradient(
-      45deg,
-      color-mix(in srgb, var(--grid-line) 20%, transparent) 25%,
-      transparent 25%,
-      transparent 75%,
-      color-mix(in srgb, var(--grid-line) 20%, transparent) 75%,
-      color-mix(in srgb, var(--grid-line) 20%, transparent)
-    ),
-    linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--grid-line) 20%, transparent) 25%,
-      transparent 25%,
-      transparent 75%,
-      color-mix(in srgb, var(--grid-line) 20%, transparent) 75%,
-      color-mix(in srgb, var(--grid-line) 20%, transparent)
-    );
+    linear-gradient(45deg, rgba(22, 87, 89, 0.2) 25%, transparent 25%, transparent 75%, rgba(22, 87, 89, 0.2) 75%, rgba(22, 87, 89, 0.2)),
+    linear-gradient(-45deg, rgba(22, 87, 89, 0.2) 25%, transparent 25%, transparent 75%, rgba(22, 87, 89, 0.2) 75%, rgba(22, 87, 89, 0.2));
   background-size: 2.37rem 2.37rem;
 }
 
@@ -35,7 +21,7 @@
   --scrollbar-thumb-radius: 0.222rem;
   --scrollbar-thumb-border: 1px solid transparent;
   --scrollbar-thumb-background-clip: content-box;
-  --scrollbar-thumb-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  --scrollbar-thumb-color: rgba(134, 170, 170, 0.4);
   --scrollbar-thumb-hover-color: var(--accent);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb-color) transparent;

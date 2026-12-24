@@ -162,6 +162,11 @@ impl AvailableCodecs {
 pub fn detect_codecs(repo_root: &Path) -> CoreResult<AvailableCodecs> {
     let ffmpeg_path = resolve_ffmpeg_binary(repo_root)?;
     let vaapi_device = super::probes::find_vaapi_device();
+    let ffmpeg_encoders = if cfg!(target_os = "macos") {
+        detect_ffmpeg_encoders(&ffmpeg_path)
+    } else {
+        std::collections::BTreeSet::new()
+    };
 
     // ── PHASE 1: PROBE UNIQUE CATALOG ENCODERS ──
     let encoder_availability = ENCODERS
@@ -177,12 +182,18 @@ pub fn detect_codecs(repo_root: &Path) -> CoreResult<AvailableCodecs> {
                         | EncoderId::H264Amf
                         | EncoderId::HevcAmf
                 );
-            (
-                encoder.id,
+            // Report the compiled H.264 VideoToolbox encoder on macOS even when its synthetic
+            // startup probe cannot initialize a session. The actual render retries with libx264.
+            let available = if cfg!(target_os = "macos")
+                && encoder.id == EncoderId::H264Videotoolbox
+            {
+                ffmpeg_encoders.contains(encoder.ffmpeg_name)
+            } else {
                 encoder_supported_on_platform(encoder.id, cfg!(windows))
                     && !hidden_on_linux
-                    && super::probes::probe_encoder(&ffmpeg_path, vaapi_device.as_deref(), encoder),
-            )
+                    && super::probes::probe_encoder(&ffmpeg_path, vaapi_device.as_deref(), encoder)
+            };
+            (encoder.id, available)
         })
         .collect::<std::collections::BTreeMap<_, _>>();
     let available = |encoder_id| encoder_availability[&encoder_id];
@@ -329,6 +340,49 @@ fn detect_ffmpeg_filters(ffmpeg_path: &Path) -> std::collections::BTreeSet<Strin
     parse_ffmpeg_filter_names(&text)
 }
 
+fn detect_ffmpeg_encoders(ffmpeg_path: &Path) -> std::collections::BTreeSet<String> {
+    let mut command = Command::new(ffmpeg_path);
+    configure_ffmpeg_command(&mut command);
+    let output = match command.args(["-hide_banner", "-encoders"]).output() {
+        Ok(output) if output.status.success() => output,
+        Ok(output) => {
+            log::warn!(
+                "Could not list FFmpeg encoders ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            return std::collections::BTreeSet::new();
+        }
+        Err(error) => {
+            log::warn!("Could not list FFmpeg encoders: {error}");
+            return std::collections::BTreeSet::new();
+        }
+    };
+
+    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    parse_ffmpeg_encoder_names(&text)
+}
+
+/// Parses encoder names from FFmpeg's human-readable `-encoders` table.
+pub fn parse_ffmpeg_encoder_names(encoder_output: &str) -> std::collections::BTreeSet<String> {
+    encoder_output
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let flags = parts.next()?;
+            let name = parts.next()?;
+            (flags.len() == 6
+                && flags
+                    .chars()
+                    .next()
+                    .is_some_and(|kind| "VAS".contains(kind))
+                && name != "=")
+                .then(|| name.to_string())
+        })
+        .collect()
+}
+
 /// Parses the human-readable `ffmpeg -filters` table into filter names.
 ///
 /// Only rows with a media-flow signature are treated as filter entries, which
@@ -356,5 +410,16 @@ mod tests {
             assert!(!encoder_supported_on_platform(id, false));
             assert!(encoder_supported_on_platform(id, true));
         }
+    }
+
+    #[test]
+    fn parses_compiled_video_toolbox_encoder_names_from_ffmpeg_listing() {
+        let names = parse_ffmpeg_encoder_names(
+            "Encoders:\n V....D h264_videotoolbox VideoToolbox H.264 Encoder\n V....D libx264 libx264 H.264 encoder\n",
+        );
+
+        assert!(names.contains("h264_videotoolbox"));
+        assert!(names.contains("libx264"));
+        assert!(!names.contains("Encoders:"));
     }
 }
