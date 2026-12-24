@@ -86,7 +86,9 @@ OVRLEY supports both exporting transparent overlays as well as final footage wit
 - **Emscripten 6.0.9** installed and activated through emsdk, plus **Python 3.10+** and **Git**.
 - **FFmpeg 8.1+ full build**: downloaded automatically into `vendor/ffmpeg` during installation.
 
-The prebuilt Skia WASM archive ships in [`vendor/skia-wasm`](vendor/skia-wasm). Ordinary bindings builds reuse it; GN, Ninja, and libclang are only needed to rebuild Skia from source. Native Skia uses upstream prebuilt binaries.
+The prebuilt Skia WASM archive ships in [`vendor/skia-wasm`](vendor/skia-wasm). Ordinary bindings builds reuse it; GN, Ninja, and libclang are only needed to rebuild Skia from source. Native Skia uses upstream prebuilt binaries. After updating to this compatibility change, regenerate the stored archive once with `pnpm wasm:skia:build`; the shared CI workflow does this automatically.
+
+Browser preview WASM targets Safari 15.0 and later: SIMD is disabled because Safari added WebAssembly SIMD in 16.4, and C++ uses Emscripten's JavaScript-based exception support for Safari 15.0–15.1. The shared `workflow_wasm.yml` rebuilds the scalar Skia archive before compiling bindings, so macOS, Windows, and Linux bundles consume the same compatible modules.
 
 ## Dev Installation
 

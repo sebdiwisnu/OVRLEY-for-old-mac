@@ -11,6 +11,9 @@ export const revision = 'b7f043e0b1e2a850e702245de811f01df1f6b0ff'
 /** The repo's single Rust toolchain, which the stored Skia archive must have been built with. */
 export const rustVersion = readFileSync(join(root, 'rust-toolchain.toml'), 'utf8').match(/^channel = "(.+)"$/m)[1]
 export const emscriptenVersion = '6.0.9'
+export const safariVersion = '150000'
+export const wasmCflags = ['-fexceptions', '-mno-simd128']
+export const wasmLinkFlags = [`-sMIN_SAFARI_VERSION=${safariVersion}`, '-mno-simd128']
 export const vendorDir = join(root, 'vendor', 'skia-wasm')
 export const archivePathFor = (sha256) => {
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Invalid Skia bundle SHA-256 in manifest.')
@@ -43,7 +46,7 @@ export function toolchainEnvironment() {
     ...process.env,
     EMSDK: emsdk,
     EM_CONFIG: join(emsdk, '.emscripten'),
-    EMCC_CFLAGS: '-fwasm-exceptions -msimd128',
+    EMCC_CFLAGS: wasmCflags.join(' '),
     CARGO_TARGET_DIR: join(root, 'src-tauri', 'target', 'wasm-bindings'),
     CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER: emxx,
     CC_wasm32_unknown_emscripten: emcc,
@@ -79,8 +82,11 @@ export function cargoBuild(env, extra = []) {
 
 function buildWasm() {
   const manifest = JSON.parse(readFileSync(join(vendorDir, 'manifest.json'), 'utf8'))
-  for (const [key, expected] of Object.entries({ revision, rustVersion, emscriptenVersion, target })) {
+  for (const [key, expected] of Object.entries({ revision, rustVersion, emscriptenVersion, safariVersion, target })) {
     if (manifest[key] !== expected) throw new Error(`Stored Skia ${key} mismatch. Rebuild with pnpm wasm:skia:build.`)
+  }
+  if (JSON.stringify(manifest.cflags) !== JSON.stringify(wasmCflags)) {
+    throw new Error('Stored Skia bundle is not built for Safari 15 compatibility. Rebuild with pnpm wasm:skia:build.')
   }
   const archivePath = archivePathFor(manifest.sha256)
   const checksum = createHash('sha256').update(readFileSync(archivePath)).digest('hex')

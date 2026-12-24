@@ -3,7 +3,20 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
-import { archivePathFor, cargoBuild, emscriptenVersion, revision, root, rustVersion, target, toolchainEnvironment, vendorDir } from './build.mjs'
+import {
+  archivePathFor,
+  cargoBuild,
+  emscriptenVersion,
+  revision,
+  root,
+  rustVersion,
+  safariVersion,
+  target,
+  toolchainEnvironment,
+  vendorDir,
+  wasmCflags,
+  wasmLinkFlags,
+} from './build.mjs'
 
 const { env, emscripten, emcc, emxx, emar } = toolchainEnvironment()
 if (!env.LIBCLANG_PATH) throw new Error('Set LIBCLANG_PATH to the directory containing libclang. LLVM 23.1.0 is verified.')
@@ -67,9 +80,8 @@ if (!existsSync(depsMarker)) {
 
 const staging = join(cache, 'export')
 const sysroot = join(emscripten, 'cache', 'sysroot').replaceAll('\\', '/')
-// Emscripten translates SSE4.1 intrinsics to WASM SIMD. This Skia revision
-// selects its vector raster pipeline via __SSE4_1__, not __wasm_simd128__.
-const simdCflags = ['-msimd128', '-msse4.1']
+const skiaCflags = [...wasmCflags, `--sysroot=${sysroot}`]
+const skiaLinkFlags = [`--sysroot=${sysroot}`, ...wasmLinkFlags]
 Object.assign(env, {
   CARGO_TARGET_DIR: join(cache, 'target'),
   SKIA_SOURCE_DIR: skia,
@@ -78,7 +90,7 @@ Object.assign(env, {
   SKIA_NINJA_COMMAND: ninja,
   // Skia 0.153.3 expects .bat SDK launchers on Windows; SDK 6 supplies .exe.
   // Select the installed tools explicitly, including their WASM sysroot.
-  SKIA_GN_ARGS: `skia_emsdk_dir="" ar="${emar.replaceAll('\\', '/')}" cc="${emcc.replaceAll('\\', '/')}" cxx="${emxx.replaceAll('\\', '/')}" extra_cflags+=${JSON.stringify(['-fwasm-exceptions', `--sysroot=${sysroot}`, ...simdCflags])} extra_ldflags=["--sysroot=${sysroot}","-msimd128"]`,
+  SKIA_GN_ARGS: `skia_emsdk_dir="" ar="${emar.replaceAll('\\', '/')}" cc="${emcc.replaceAll('\\', '/')}" cxx="${emxx.replaceAll('\\', '/')}" extra_cflags+=${JSON.stringify(skiaCflags)} extra_ldflags=${JSON.stringify(skiaLinkFlags)}`,
   BINDGEN_EXTRA_CLANG_ARGS: `-isystem"${join(emscripten, 'system', 'include', 'compat')}"`,
   BUILD_ARTIFACTSTAGINGDIRECTORY: staging,
 })
@@ -142,7 +154,8 @@ writeFileSync(
       emscriptenVersion,
       target,
       features: ['binary-cache', 'embed-icudtl', 'pdf', 'jpeg'],
-      cflags: ['-fwasm-exceptions', ...simdCflags],
+      safariVersion,
+      cflags: wasmCflags,
       sha256,
     },
     null,

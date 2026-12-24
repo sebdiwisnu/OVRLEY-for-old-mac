@@ -3,7 +3,11 @@ linker = "em++"
 ar = "emar"
 rustflags = [
   "-C",
-  "target-feature=+simd128",
+  "target-feature=-simd128",
+  "-C",
+  "link-arg=-sMIN_SAFARI_VERSION=150000",
+  "-C",
+  "link-arg=-mno-simd128",
   "-C",
   "link-arg=-sINITIAL_MEMORY=134217728",
   "-C",

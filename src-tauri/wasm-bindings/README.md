@@ -26,8 +26,9 @@ returns HTTP 503 and a Vite error overlay, never old artifacts. React keeps its
 standard HMR and releases renderer allocations on effect cleanup. Tauri ignores
 this crate for native restarts. No extra watcher process or watch dependency is
 needed. Ordinary bindings builds reuse the stored Skia archive; they need
-Emscripten and Python, but no Skia source, Ninja or libclang. The Tauri
-development CSP explicitly permits Wasm compilation.
+Emscripten and Python, but no Skia source, Ninja or libclang once the archive
+has been regenerated for this compatibility profile. The Tauri development CSP
+explicitly permits Wasm compilation.
 
 `pnpm wasm:build` also runs independently. It verifies the stored bundle's pins
 and SHA-256 and forces rust-skia's local binary-cache import with `no-compile`.
@@ -40,7 +41,8 @@ src-tauri/target/wasm-bindings/wasm32-unknown-emscripten/wasm/wasm_bindings.wasm
 
 ## Regenerating the stored Skia bundle
 
-Only needed when changing the pinned Skia/toolchain contract:
+Run once when updating to this Safari-compatible build profile, and again when
+changing the pinned Skia/toolchain contract:
 
 ```powershell
 # In your existing emsdk directory:
@@ -62,10 +64,14 @@ the usual MSVC Rust build tools. Skia compilation needs several GB of disk space
 and network access on first use.
 
 The script prepares pinned rust-skia/Skia, GN and Skia dependencies beneath
-`src-tauri/target/wasm-toolchain`, compiles with native Wasm exceptions, exports
-the bundle to `vendor/skia-wasm`, and copies upstream licenses. That source
-build cache is separate from daily bindings builds. Review and commit the
-archive, manifest and notices together after regeneration.
+`src-tauri/target/wasm-toolchain`, compiles scalar Skia with JavaScript-based
+C++ exceptions for Safari 15 compatibility, exports the bundle to
+`vendor/skia-wasm`, and copies upstream licenses. That source build cache is
+separate from daily bindings builds. Review and commit the archive, manifest
+and notices together after regeneration.
+Until regeneration, `pnpm wasm:build` rejects the checked-in SIMD/native-EH
+archive rather than silently producing a WASM module that may fail on Monterey.
+The shared CI workflow regenerates it before building browser bindings.
 
 Windows fixes carried forward from the experiment and validated here:
 
@@ -74,8 +80,10 @@ Windows fixes carried forward from the experiment and validated here:
 - The selected Python is put first on PATH. A cached `python3.cmd` maps Skia's
   hard-coded command to that Python on Windows.
 - Bindgen receives Emscripten's compatibility include directory.
-- Native Wasm exceptions (`-fwasm-exceptions`) are enabled. No legacy longjmp
-  wrapper, exception stripping or undefined-symbol suppression is used.
+- JavaScript-based C++ exceptions (`-fexceptions`) are used instead of native
+  Wasm exception instructions, which are not supported by Safari 15.0–15.1.
+- WASM SIMD is disabled in Rust, Emscripten, and the Skia source build because
+  Safari added SIMD support in 16.4.
 
 ## Runtime contract and migration boundary
 

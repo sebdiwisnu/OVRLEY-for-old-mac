@@ -2,10 +2,10 @@
 
 This directory intentionally stores compiled third-party code in the repository.
 Both native and WASM pin rust-skia release 0.153.3. Native uses the published
-binary; WASM uses a local source build with native WASM exceptions because the
-published WASM archive fails to link with this SDK (`emscripten_longjmp`).
-Keeping the libraries and generated Rust declarations here makes ordinary Rust
-preview edits independent of a full Skia source build, GN, Ninja and libclang.
+binary; WASM uses a local source build with scalar code and JavaScript-based C++
+exceptions for Safari 15 compatibility. Keeping the libraries and generated
+Rust declarations here makes ordinary Rust preview edits independent of a full
+Skia source build, GN, Ninja and libclang.
 
 `skia-binaries-<sha256>.tar.gz` is rust-skia's binary-cache format, containing
 `libskia.a`, `libskia-bindings.a`, `bindings.rs` and upstream metadata. These are
@@ -31,19 +31,15 @@ Regenerate with `pnpm wasm:skia:build`, then run `pnpm wasm:build` to verify
 consumption of the stored archive. See
 [the migration setup guide](../../src-tauri/wasm-bindings/README.md).
 
-## SIMD rendering
+## Safari 15 compatibility
 
-The source build enables `-msimd128 -msse4.1`. Emscripten translates the SSE4.1
-intrinsics to WebAssembly SIMD; the SSE4.1 macro selects this Skia revision's
-vector raster pipeline. The application linker also receives `-msimd128`.
-Rust's own code generation flags are unchanged, keeping the alpha-conversion
-loop outside this experiment. The generated manifest records the C++ flags.
-The source builder applies `scripts/wasm/skcms-emscripten-intrinsics.patch`
-to omit skcms's extra Clang header imports on Emscripten; its `immintrin.h`
-already includes the enabled intrinsic headers. No drawing code is patched.
+Safari did not support WebAssembly SIMD until Safari 16.4, so the source build
+uses `-mno-simd128` and does not enable SSE raster paths. C++ exceptions use
+Emscripten's JavaScript-based `-fexceptions` mode instead of native Wasm
+exception instructions. The application linker targets Safari 15.0. The
+generated manifest records the Skia compile flags; rebuild this bundle whenever
+those flags change.
 
-The initial SSE2 SIMD result is committed as `e8a854c2`; see
-[the SIMD experiment](../../benchmarks/widgets/skia-simd.md). The current
-[SSE4.1 experiment](../../benchmarks/widgets/skia-sse41.md) further improves
-heading tape with identical pixels in the checked cases. The temporary scalar
-backups were removed; the original archive remains available in Git history.
+The source builder still applies
+`scripts/wasm/skcms-emscripten-intrinsics.patch` to omit skcms's extra Clang
+header imports on Emscripten. No drawing code is patched.

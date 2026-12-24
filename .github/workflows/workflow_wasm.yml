@@ -39,11 +39,30 @@ jobs:
           key: wasm
           workspaces: 'src-tauri/wasm-bindings -> ../target/wasm-bindings'
 
+      - name: Cache Safari-compatible Skia bundle build
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/target/wasm-toolchain
+            vendor/skia-wasm
+          key: wasm-skia-safari-15-${{ hashFiles('scripts/wasm/build-skia.mjs', 'scripts/wasm/build.mjs', 'rust-toolchain.toml') }}
+
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:
           version: 6.0.9
           actions-cache-folder: emsdk-cache
+
+      - name: Install Skia build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev ninja-build
+          libclang="$(find /usr/lib -name 'libclang.so*' -type f -print -quit)"
+          [[ -n "$libclang" ]] || { echo 'libclang shared library was not found.' >&2; exit 1; }
+          echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
+
+      - name: Rebuild Skia for Safari 15
+        run: node scripts/wasm/build-skia.mjs
 
       - name: Build WASM bindings
         run: node scripts/wasm/build.mjs
