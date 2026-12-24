@@ -1,0 +1,20 @@
+{
+  "scene": {
+    "width": 3840,
+    "height": 2160,
+    "font_size": 30,
+    "opacity": 1,
+    "scale": 1,
+    "shadow_color": "#3b3b3b",
+    "shadow_strength": 3,
+    "shadow_distance": 2,
+    "border_color": "#000000",
+    "border_thickness": 0,
+    "fixed_width_digits": true
+  },
+  "backdrops": [],
+  "rasters": [],
+  "labels": [],
+  "values": [],
+  "plots": []
+}

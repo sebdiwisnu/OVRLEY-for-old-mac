@@ -1,0 +1,307 @@
+name: Release macOS Intel (Monterey)
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_ref:
+        description: Checked-out release ref
+        required: true
+        type: string
+      release_tag:
+        description: Stable Semantic Release tag
+        required: true
+        type: string
+      release_version:
+        description: Normalized stable release version
+        required: true
+        type: string
+      release_commit:
+        description: Commit SHA the release tag must point at
+        required: true
+        type: string
+      wasm_prebuilt:
+        description: The caller already uploaded the ovrley-wasm-bindings artifact in this run
+        required: true
+        type: boolean
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  wasm:
+    name: WASM bindings
+    if: ${{ !inputs.wasm_prebuilt }}
+    uses: ./.github/workflows/workflow_wasm.yml
+    with:
+      ref: ${{ inputs.release_ref }}
+
+  build:
+    needs: wasm
+    if: ${{ !cancelled() && needs.wasm.result != 'failure' }}
+    name: Build macOS x86_64
+    runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      # Cargo's built-in git client is slow at cloning the rust-skia submodules.
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - name: Checkout selected release ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release_ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.25.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Resolve and validate release identity
+        id: release
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_VERSION: ${{ inputs.release_version }}
+          INPUT_COMMIT: ${{ inputs.release_commit }}
+        run: |
+          set -euo pipefail
+          stable_tag_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          candidates=()
+          while IFS= read -r candidate; do
+            if [[ "$candidate" =~ $stable_tag_pattern ]]; then
+              candidates+=("$candidate")
+            fi
+          done < <(git tag --points-at HEAD)
+
+          if [[ -n "$INPUT_TAG" ]]; then
+            tag="$INPUT_TAG"
+            version="$INPUT_VERSION"
+            commit="$INPUT_COMMIT"
+            [[ "$tag" =~ $stable_tag_pattern ]] || { echo "Reusable workflow received a non-stable tag: $tag" >&2; exit 1; }
+            [[ "$tag" == "$version" ]] || { echo "Reusable workflow tag and version differ." >&2; exit 1; }
+            [[ "$(git rev-parse HEAD)" == "$commit" ]] || { echo "Checked-out commit differs from the orchestrator commit." >&2; exit 1; }
+            [[ "${#candidates[@]}" == 1 && "${candidates[0]}" == "$tag" ]] || { echo "Reusable workflow tag is not the unique stable tag at HEAD." >&2; exit 1; }
+          else
+            [[ "${#candidates[@]}" == 1 ]] || { echo "Expected exactly one stable Semantic Release tag at HEAD." >&2; exit 1; }
+            tag="${candidates[0]}"
+            version="$tag"
+            commit="$(git rev-parse HEAD)"
+          fi
+
+          echo "commit=$commit"
+          echo "tag=$tag"
+          node scripts/release/set-version.mjs "$version"
+          {
+            echo "tag=$tag"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust
+        run: rustup toolchain install && rustup target add x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos
+          workspaces: 'src-tauri -> target'
+
+      # After the Cargo cache restore: rust-cache prunes unknown target/ entries on a partial cache hit.
+      - name: Download WASM bindings
+        uses: actions/download-artifact@v7
+        with:
+          name: ovrley-wasm-bindings
+          path: src-tauri/target/wasm-bindings/wasm32-unknown-emscripten/wasm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate shared packaging resources
+        run: pnpm prepare:packaging
+
+      - name: Build signed macOS DMG and updater archive
+        run: pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg
+        env:
+          VITE_OVRLEY_VERSION: ${{ steps.release.outputs.tag }}
+          OVRLEY_WASM_PREBUILT: '1'
+          APPLE_SIGNING_IDENTITY: '-'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Normalize and validate macOS artifacts
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="$RELEASE_VERSION"
+          rm -rf dist-release
+          mkdir -p dist-release
+
+          app_bundle="$(find src-tauri/target -type d -path '*/bundle/macos/OVRLEY.app' -print -quit)"
+          [[ -n "$app_bundle" && -d "$app_bundle" ]] || { echo 'macOS app bundle was not produced.' >&2; exit 1; }
+          app_binary="$(find "$app_bundle/Contents/MacOS" -type f -perm -111 -print -quit)"
+          [[ -n "$app_binary" ]] || { echo 'macOS app executable was not found.' >&2; exit 1; }
+          file "$app_binary" | grep -q 'x86_64' || { echo 'macOS app executable is not x86_64.' >&2; exit 1; }
+
+          for required_path in \
+            "$app_bundle/Contents/Resources/fonts" \
+            "$app_bundle/Contents/Resources/templates" \
+            "$app_bundle/Contents/Resources/map-styles" \
+            "$app_bundle/Contents/Resources/vendor/ffmpeg/bin/ffmpeg" \
+            "$app_bundle/Contents/Resources/vendor/ffmpeg/bin/ffprobe" \
+            "$app_bundle/Contents/Resources/THIRD_PARTY_NOTICES.txt" \
+            "$app_bundle/Contents/Resources/INSTALL.txt"; do
+            [[ -e "$required_path" ]] || { echo "macOS app is missing $required_path" >&2; exit 1; }
+          done
+          file "$app_bundle/Contents/Resources/vendor/ffmpeg/bin/ffmpeg" | grep -q 'x86_64' || { echo 'Bundled FFmpeg is not x86_64.' >&2; exit 1; }
+          file "$app_bundle/Contents/Resources/vendor/ffmpeg/bin/ffprobe" | grep -q 'x86_64' || { echo 'Bundled FFprobe is not x86_64.' >&2; exit 1; }
+
+          codesign_output="$(codesign -dv --verbose=4 "$app_bundle" 2>&1 || true)"
+          echo "$codesign_output"
+          echo "$codesign_output" | grep -q 'Signature=adhoc' || { echo 'macOS app was not ad-hoc signed.' >&2; exit 1; }
+          minimum_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app_bundle/Contents/Info.plist")"
+          [[ "$minimum_version" == '12.0' ]] || { echo "macOS minimum version is $minimum_version, expected 12.0." >&2; exit 1; }
+          native_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_bundle/Contents/Info.plist")"
+          [[ "$native_version" == "$version" ]] || { echo "Native macOS version $native_version does not match $version." >&2; exit 1; }
+
+          dmg_staging="$RUNNER_TEMP/ovrley-dmg-staging"
+          dmg_source="$RUNNER_TEMP/OVRLEY-install.dmg"
+          dmg_read_write="$RUNNER_TEMP/OVRLEY-install-rw.dmg"
+          dmg_mount="$RUNNER_TEMP/ovrley-dmg-mount"
+          dmg_finder_name="$(basename "$dmg_mount")"
+          background_source="src-tauri/dmg/background.png"
+          retina_background_source="src-tauri/dmg/background@2x.png"
+          rm -rf "$dmg_staging" "$dmg_mount" "$dmg_source" "$dmg_read_write"
+          mkdir -p "$dmg_staging" "$dmg_mount"
+          ditto "$app_bundle" "$dmg_staging/OVRLEY.app"
+          cp packaging/install/INSTALL-macos.txt "$dmg_staging/INSTALL.txt"
+          ln -s /Applications "$dmg_staging/Applications"
+
+          [[ -e "$retina_background_source" && ! -f "$background_source" ]] && { echo 'The Retina DMG background requires src-tauri/dmg/background.png.' >&2; exit 1; }
+          if [[ -f "$background_source" ]]; then
+            background_width="$(sips -g pixelWidth "$background_source" | awk '/pixelWidth/ { print $2 }')"
+            background_height="$(sips -g pixelHeight "$background_source" | awk '/pixelHeight/ { print $2 }')"
+            [[ "$background_width" == 660 && "$background_height" == 440 ]] || { echo 'DMG background.png must be exactly 660x440 pixels.' >&2; exit 1; }
+
+            mkdir -p "$dmg_staging/.background"
+            background_name="background.png"
+            cp "$background_source" "$dmg_staging/.background/$background_name"
+            if [[ -f "$retina_background_source" ]]; then
+              retina_width="$(sips -g pixelWidth "$retina_background_source" | awk '/pixelWidth/ { print $2 }')"
+              retina_height="$(sips -g pixelHeight "$retina_background_source" | awk '/pixelHeight/ { print $2 }')"
+              [[ "$retina_width" == 1320 && "$retina_height" == 880 ]] || { echo 'DMG background@2x.png must be exactly 1320x880 pixels.' >&2; exit 1; }
+              background_name="background.tiff"
+              tiffutil -cathidpicheck "$background_source" "$retina_background_source" -out "$dmg_staging/.background/$background_name"
+              rm "$dmg_staging/.background/background.png"
+            fi
+
+            hdiutil create -volname OVRLEY -srcfolder "$dmg_staging" -ov -format UDRW "$dmg_read_write" >/dev/null
+            hdiutil attach -nobrowse -readwrite -noautoopen -mountpoint "$dmg_mount" "$dmg_read_write" >/dev/null
+            if ! osascript - "$background_name" "$dmg_finder_name" <<'APPLESCRIPT'
+          on run arguments
+            set backgroundName to item 1 of arguments
+            set diskName to item 2 of arguments
+            tell application "Finder"
+              repeat with attempt from 1 to 30
+                if exists disk (diskName as string) then exit repeat
+                delay 1
+              end repeat
+              if not (exists disk (diskName as string)) then error "Finder did not discover the mounted disk " & diskName & " within 30 seconds."
+              tell disk (diskName as string)
+                open
+                set current view of container window to icon view
+                set toolbar visible of container window to false
+                set statusbar visible of container window to false
+                set pathbar visible of container window to false
+                set sidebar width of container window to 0
+                set bounds of container window to {100, 100, 760, 540}
+                set viewOptions to icon view options of container window
+                set arrangement of viewOptions to not arranged
+                set icon size of viewOptions to 112
+                set text size of viewOptions to 13
+                set background picture of viewOptions to file (".background:" & backgroundName)
+                set position of item "OVRLEY.app" to {165, 220}
+                set position of item "Applications" to {495, 220}
+                set position of item "INSTALL.txt" to {330, 370}
+                update without registering applications
+                delay 2
+                close
+              end tell
+            end tell
+          end run
+          APPLESCRIPT
+            then
+              hdiutil detach "$dmg_mount" >/dev/null || true
+              exit 1
+            fi
+            sync
+            hdiutil detach "$dmg_mount" >/dev/null
+            hdiutil convert "$dmg_read_write" -format UDZO -o "$dmg_source" >/dev/null
+          else
+            hdiutil create -volname OVRLEY -srcfolder "$dmg_staging" -ov -format UDZO "$dmg_source" >/dev/null
+          fi
+
+          hdiutil attach -nobrowse -readonly -mountpoint "$dmg_mount" "$dmg_source" >/dev/null
+          [[ -s "$dmg_mount/INSTALL.txt" && -d "$dmg_mount/OVRLEY.app" && -L "$dmg_mount/Applications" ]] || { hdiutil detach "$dmg_mount" >/dev/null; echo 'User-facing DMG is missing visible installation contents.' >&2; exit 1; }
+          if [[ -f "$background_source" ]]; then
+            [[ -s "$dmg_mount/.background/$background_name" && -f "$dmg_mount/.DS_Store" ]] || { hdiutil detach "$dmg_mount" >/dev/null; echo 'DMG background or Finder layout metadata is missing.' >&2; exit 1; }
+          fi
+          hdiutil detach "$dmg_mount" >/dev/null
+
+          updater_source="$(find src-tauri/target -type f -path '*/bundle/macos/*.app.tar.gz' -print -quit)"
+          [[ -n "$dmg_source" && -s "$dmg_source" ]] || { echo 'macOS DMG is missing or empty.' >&2; exit 1; }
+          [[ -n "$updater_source" && -s "$updater_source" ]] || { echo 'macOS updater archive is missing or empty.' >&2; exit 1; }
+          [[ -s "$updater_source.sig" ]] || { echo 'macOS updater signature is missing or empty.' >&2; exit 1; }
+
+          dmg_name="OVRLEY-macos-$version.dmg"
+          updater_name="OVRLEY-macos-$version.app.tar.gz"
+          cp "$dmg_source" "dist-release/$dmg_name"
+          cp "$updater_source" "dist-release/$updater_name"
+          cp "$updater_source.sig" "dist-release/$updater_name.sig"
+
+          tar -tzf "dist-release/$updater_name" | grep 'OVRLEY.app/Contents/Resources/vendor/ffmpeg/bin/ffmpeg' >/dev/null || { echo 'Updater archive is missing FFmpeg.' >&2; exit 1; }
+          tar -tzf "dist-release/$updater_name" | grep 'OVRLEY.app/Contents/Resources/fonts/' >/dev/null || { echo 'Updater archive is missing fonts.' >&2; exit 1; }
+          tar -tzf "dist-release/$updater_name" | grep 'OVRLEY.app/Contents/Resources/templates/' >/dev/null || { echo 'Updater archive is missing templates.' >&2; exit 1; }
+          tar -tzf "dist-release/$updater_name" | grep 'OVRLEY.app/Contents/Resources/map-styles/' >/dev/null || { echo 'Updater archive is missing map styles.' >&2; exit 1; }
+          tar -tzf "dist-release/$updater_name" | grep 'OVRLEY.app/Contents/Resources/THIRD_PARTY_NOTICES.txt' >/dev/null || { echo 'Updater archive is missing third-party notices.' >&2; exit 1; }
+          tar -tzf "dist-release/$updater_name" | grep 'OVRLEY.app/Contents/Resources/INSTALL.txt' >/dev/null || { echo 'Updater archive is missing macOS installation documentation.' >&2; exit 1; }
+          expected="$(printf '%s\n' "$dmg_name" "$updater_name" "$updater_name.sig" | sort)"
+          actual="$(find dist-release -type f -exec basename {} \; | sort)"
+          [[ "$actual" == "$expected" ]] || { echo 'macOS output names are not canonical.' >&2; exit 1; }
+
+      - name: Upload macOS Actions artifact
+        if: inputs.release_tag != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ovrley-macos-artifacts-${{ steps.release.outputs.tag }}
+          path: |
+            dist-release/OVRLEY-macos-${{ steps.release.outputs.tag }}.dmg
+            dist-release/OVRLEY-macos-${{ steps.release.outputs.tag }}.app.tar.gz
+            dist-release/OVRLEY-macos-${{ steps.release.outputs.tag }}.app.tar.gz.sig
+          if-no-files-found: error
+
+      - name: Upload independent public macOS assets
+        if: inputs.release_tag == ''
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          tag_name: ${{ steps.release.outputs.tag }}
+          files: |
+            dist-release/OVRLEY-macos-${{ steps.release.outputs.tag }}.dmg
+            dist-release/OVRLEY-macos-${{ steps.release.outputs.tag }}.app.tar.gz
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

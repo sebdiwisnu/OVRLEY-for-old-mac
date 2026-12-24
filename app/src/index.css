@@ -1,0 +1,156 @@
+/**
+ * Main stylesheet — imports Tailwind and modular CSS files.
+ *
+ * Import order (cascade matters):
+ * 1. theme.css        Tailwind @theme inline block (must precede @layer base)
+ * 2. moveable.css     Moveable library overrides
+ * 3. utilities.css    App-shell scaling, grid pattern, scrollbar styling
+ */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './styles/theme.css';
+@import './styles/moveable.css';
+@import './styles/utilities.css';
+
+/* #c65102; */
+:root,
+.radix-themes {
+  font-family: 'Figtree Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  /* Sole UI scaling: 9px at a 600px-wide window to 14.6px from ~1555px. Fixed UI sizes are rem, converted
+     from their design px at the 13.5px root they were drawn against (px / 13.5). */
+  font-size: clamp(9px, 0.584vw + 5.5px, 14.6px);
+  text-transform: uppercase;
+  font-optical-sizing: auto;
+  letter-spacing: 0.03em;
+  --font-mono: 'Fira Code Variable', monospace;
+
+  color-scheme: dark;
+  color: #afeeee;
+  background-color: var(--background);
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --radius: 0.625rem;
+  --theme-color-background: #00111b;
+
+  --theme-color-accent: #ad5013;
+  --theme-color-aqua: #40e0d0;
+  --theme-color-ice: #86aaaa;
+  --theme-color-success: #37d67a;
+  --theme-color-teal: #005b5b;
+  --moveable-color: var(--theme-color-accent) !important;
+  --background: var(--theme-color-background);
+  --foreground: var(--theme-color-ice);
+  --card: color-mix(in srgb, var(--theme-color-background) 98%, var(--theme-color-teal) 2%);
+  --card-foreground: var(--theme-color-ice);
+  --popover: color-mix(in srgb, var(--theme-color-background) 82%, var(--theme-color-teal) 18%);
+  --popover-foreground: var(--theme-color-ice);
+  --primary: var(--theme-color-accent);
+  --primary-foreground: var(--theme-color-background);
+  --secondary: color-mix(in srgb, var(--theme-color-background) 72%, var(--theme-color-teal) 28%);
+  --secondary-foreground: var(--theme-color-ice);
+  --muted: color-mix(in srgb, var(--theme-color-background) 88%, var(--theme-color-teal) 12%);
+  --muted-foreground: color-mix(in srgb, var(--theme-color-ice) 72%, var(--theme-color-aqua) 28%);
+  --accent: var(--theme-color-aqua);
+  --accent-foreground: var(--theme-color-background);
+  --success: var(--theme-color-success);
+  --destructive: rgb(196, 23, 23);
+  --border: color-mix(in srgb, var(--theme-color-background) 62%, var(--theme-color-ice) 38%);
+  --input: color-mix(in srgb, var(--theme-color-background) 70%, var(--theme-color-teal) 30%);
+  --ring: color-mix(in srgb, var(--theme-color-accent) 70%, var(--theme-color-aqua) 30%);
+  --chart-1: var(--theme-color-accent);
+  --chart-2: var(--theme-color-aqua);
+  --chart-3: var(--theme-color-teal);
+  --chart-4: var(--theme-color-ice);
+  --chart-5: color-mix(in srgb, var(--theme-color-accent) 45%, var(--theme-color-aqua) 55%);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--theme-color-ice);
+  --sidebar-primary: var(--theme-color-accent);
+  --sidebar-primary-foreground: var(--theme-color-background);
+  --sidebar-accent: var(--theme-color-aqua);
+  --sidebar-accent-foreground: var(--theme-color-background);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --surface: color-mix(in srgb, var(--theme-color-background) 84%, var(--theme-color-teal) 16%);
+  --surface-elevated: color-mix(in srgb, var(--theme-color-background) 80%, var(--theme-color-teal) 20%);
+  --surface-strong: color-mix(in srgb, var(--theme-color-background) 72%, var(--theme-color-teal) 28%);
+  --surface-overlay: color-mix(in srgb, var(--theme-color-background) 92%, transparent);
+  --surface-tooltip: color-mix(in srgb, var(--theme-color-background) 64%, var(--theme-color-teal) 36%);
+  --surface-accent-soft: color-mix(in srgb, var(--theme-color-background) 76%, var(--theme-color-accent) 24%);
+  --surface-accent-strong: color-mix(in srgb, var(--theme-color-background) 64%, var(--theme-color-accent) 36%);
+  --surface-highlight: color-mix(in srgb, var(--theme-color-background) 76%, var(--theme-color-aqua) 24%);
+  --surface-highlight-soft: color-mix(in srgb, var(--theme-color-background) 88%, var(--theme-color-aqua) 12%);
+  --surface-darken: color-mix(in srgb, var(--theme-color-background) 70%, black 30%);
+  --field-lift: color-mix(in srgb, var(--theme-color-ice) 4%, transparent);
+  --accent-border: color-mix(in srgb, var(--theme-color-background) 48%, var(--theme-color-accent) 52%);
+  --highlight: var(--theme-color-aqua);
+  --highlight-foreground: var(--theme-color-background);
+  --support: var(--theme-color-teal);
+  --support-foreground: var(--theme-color-ice);
+  --grid-line: color-mix(in srgb, var(--theme-color-background) 66%, var(--theme-color-aqua) 34%);
+}
+
+body {
+  margin: 0;
+  min-width: 23.704rem;
+  min-height: 100vh;
+  font-size: 1rem;
+  background-color: var(--background);
+  overflow: hidden;
+}
+
+#root {
+  width: 100%;
+  height: 100vh;
+}
+
+.maplibregl-popup.video-sync-location-popup .maplibregl-popup-content {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.maplibregl-popup.video-sync-location-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  /* Native-app feel: disable text selection globally so click-dragging never
+     triggers the browser's blue text-highlight. Re-enable it for text inputs,
+     textareas, and contenteditable regions where selecting text is required.
+     Read-only text can opt back in per-element via the `select-text` class. */
+  * {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  input[type='number'] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}

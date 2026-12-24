@@ -1,0 +1,52 @@
+[package]
+# Standalone Rust core for OVRLEY's Tauri backend. The crate contains activity
+# preparation, Skia overlay rendering, ffmpeg encoding, and backend command
+# helpers so those behaviors can be tested independently from the UI shell.
+name = "ovrley_core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+
+[dependencies]
+ovrley_map = { path = "../ovrley_map", features = ["gpu"] }
+ovrley_widgets = { path = "../ovrley_widgets" }
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+csv = "1.4"
+roxmltree = "0.21"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+unicode-segmentation = "=1.12.0"
+thiserror = "2"
+log = "0.4"
+same-file = "1"
+regex = "1"
+open = "5"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tiff"] }
+skia-safe = { git = "https://github.com/rust-skia/rust-skia", rev = "b7f043e0b1e2a850e702245de811f01df1f6b0ff", version = "=0.153.3", features = [
+  "binary-cache",
+  "no-compile",
+] }
+tzf-rs = { version = "1.3.7", default-features = false, features = ["bundled"] }
+telemetry-parser = { git = "https://github.com/AdrianEddy/telemetry-parser.git", rev = "7743443" }
+fitparser = "0.12"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.3"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
+
+[features]
+canvas-parity = []
+
+[dev-dependencies]
+anyhow = "1.0"
+
+[[test]]
+name = "canvas_parity_tests"
+required-features = ["canvas-parity"]
+
+[[bin]]
+name = "benchmark_widgets"
+path = "../../benchmarks/widgets/native.rs"
+test = false
+bench = false

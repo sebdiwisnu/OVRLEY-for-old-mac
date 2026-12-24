@@ -1,0 +1,20 @@
+OVRLEY FOR macOS
+
+Requirements
+------------
+- Intel Mac running macOS 12 Monterey or later.
+- The app bundle includes x86_64 FFmpeg 9.0 and FFprobe. No separate FFmpeg
+  installation is required for the packaged app.
+- VideoToolbox decode/encode is used when supported by the Mac's hardware;
+  available codecs are detected at runtime.
+
+Install
+-------
+1. Open the downloaded OVRLEY DMG.
+2. Move OVRLEY.app to your /Applications folder.
+
+Unsigned App Notice
+-------------------
+OVRLEY is ad-hoc signed and is not notarized with an Apple Developer certificate,
+so macOS gatekeeper may block it from opening by default. Use the following command to remove the quarantine attribute and allow OVRLEY to run:
+sudo xattr -cr /Applications/OVRLEY.app

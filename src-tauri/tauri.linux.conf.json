@@ -1,0 +1,10 @@
+{
+  "app": {
+    "enableGTKAppId": true
+  },
+  "bundle": {
+    "resources": {
+      "../packaging/install/INSTALL-linux.txt": "INSTALL.txt"
+    }
+  }
+}

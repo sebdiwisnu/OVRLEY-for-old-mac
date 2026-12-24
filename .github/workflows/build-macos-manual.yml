@@ -1,0 +1,106 @@
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Mac architecture to build for
+        required: true
+        type: choice
+        options:
+          - arm64
+          - x86_64
+        default: arm64
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    uses: ./.github/workflows/workflow_wasm.yml
+    with:
+      ref: ${{ github.sha }}
+
+  build:
+    needs: wasm
+    runs-on: ${{ inputs.architecture == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      TARGET: ${{ inputs.architecture == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - name: Checkout selected source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.25.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install Rust toolchain and target
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-${{ inputs.architecture }}
+          workspaces: 'src-tauri -> target'
+
+      - name: Download WASM bindings
+        uses: actions/download-artifact@v7
+        with:
+          name: ovrley-wasm-bindings
+          path: src-tauri/target/wasm-bindings/wasm32-unknown-emscripten/wasm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set app version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "VITE_OVRLEY_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build macOS app and drag-and-drop DMG
+        run: pnpm tauri build --target "$TARGET" --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        env:
+          OVRLEY_WASM_PREBUILT: '1'
+
+      - name: Validate and stage DMG
+        env:
+          ARCHITECTURE: ${{ inputs.architecture }}
+        run: |
+          set -euo pipefail
+          dmg_dir="src-tauri/target/$TARGET/release/bundle/dmg"
+          dmg="$(find "$dmg_dir" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          [[ -n "$dmg" && -s "$dmg" ]] || { echo "No DMG found under $dmg_dir" >&2; exit 1; }
+
+          mount_dir="$RUNNER_TEMP/ovrley-dmg"
+          mkdir -p "$mount_dir"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$dmg" >/dev/null
+          if [[ ! -d "$mount_dir/OVRLEY.app" || ! -L "$mount_dir/Applications" ]]; then
+            hdiutil detach "$mount_dir" >/dev/null
+            echo 'DMG must contain OVRLEY.app and an Applications shortcut.' >&2
+            exit 1
+          fi
+          hdiutil detach "$mount_dir" >/dev/null
+
+          mkdir -p dist-macos
+          cp "$dmg" "dist-macos/OVRLEY-macos-${ARCHITECTURE}.dmg"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ovrley-macos-${{ inputs.architecture }}
+          path: dist-macos/OVRLEY-macos-${{ inputs.architecture }}.dmg
+          if-no-files-found: error
+          retention-days: 7
