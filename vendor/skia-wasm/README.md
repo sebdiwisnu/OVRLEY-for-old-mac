@@ -10,10 +10,11 @@ Skia source build, GN, Ninja and libclang.
 `skia-binaries-<sha256>.tar.gz` is rust-skia's binary-cache format, containing
 `libskia.a`, `libskia-bindings.a`, `bindings.rs` and upstream metadata. These are
 WebAssembly static libraries, not host Windows libraries. `manifest.json`
-records the source revision, toolchain, features and archive SHA-256. Both the
-archive and manifest belong in version control. The content hash in the filename
-also invalidates Cargo's cached import when the bundle changes. Generated application `.js` and
-`.wasm` files stay in the ignored Cargo target directory.
+records the source revision, toolchain, features, compile/link flags and archive
+SHA-256. Both the archive and manifest belong in version control. The content
+hash in the filename also invalidates Cargo's cached import when the bundle
+changes. Generated application `.js` and `.wasm` files stay in the ignored Cargo
+target directory.
 
 Source: https://github.com/rust-skia/rust-skia/tree/b7f043e0b1e2a850e702245de811f01df1f6b0ff
 
@@ -36,9 +37,9 @@ consumption of the stored archive. See
 Safari did not support WebAssembly SIMD until Safari 16.4, so the source build
 uses `-mno-simd128` and does not enable SSE raster paths. C++ exceptions use
 Emscripten's JavaScript-based `-fexceptions` mode instead of native Wasm
-exception instructions. The application linker targets Safari 15.0. The
-generated manifest records the Skia compile flags; rebuild this bundle whenever
-those flags change.
+exception instructions. The application linker targets Safari 15.0 and enables
+Emscripten's legacy exception handling. The generated manifest records the Skia
+compile and link flags; rebuild this bundle whenever those flags change.
 
 The source builder still applies
 `scripts/wasm/skcms-emscripten-intrinsics.patch` to omit skcms's extra Clang

@@ -156,6 +156,7 @@ writeFileSync(
       features: ['binary-cache', 'embed-icudtl', 'pdf', 'jpeg'],
       safariVersion,
       cflags: wasmCflags,
+      linkFlags: wasmLinkFlags,
       sha256,
     },
     null,

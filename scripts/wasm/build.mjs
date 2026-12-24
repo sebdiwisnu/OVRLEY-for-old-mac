@@ -13,7 +13,7 @@ export const rustVersion = readFileSync(join(root, 'rust-toolchain.toml'), 'utf8
 export const emscriptenVersion = '6.0.9'
 export const safariVersion = '150000'
 export const wasmCflags = ['-fexceptions', '-mno-simd128']
-export const wasmLinkFlags = [`-sMIN_SAFARI_VERSION=${safariVersion}`, '-mno-simd128']
+export const wasmLinkFlags = [`-sMIN_SAFARI_VERSION=${safariVersion}`, '-sWASM_LEGACY_EXCEPTIONS=1', '-mno-simd128']
 export const vendorDir = join(root, 'vendor', 'skia-wasm')
 export const archivePathFor = (sha256) => {
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Invalid Skia bundle SHA-256 in manifest.')
@@ -85,7 +85,10 @@ function buildWasm() {
   for (const [key, expected] of Object.entries({ revision, rustVersion, emscriptenVersion, safariVersion, target })) {
     if (manifest[key] !== expected) throw new Error(`Stored Skia ${key} mismatch. Rebuild with pnpm wasm:skia:build.`)
   }
-  if (JSON.stringify(manifest.cflags) !== JSON.stringify(wasmCflags)) {
+  if (
+    JSON.stringify(manifest.cflags) !== JSON.stringify(wasmCflags) ||
+    JSON.stringify(manifest.linkFlags) !== JSON.stringify(wasmLinkFlags)
+  ) {
     throw new Error('Stored Skia bundle is not built for Safari 15 compatibility. Rebuild with pnpm wasm:skia:build.')
   }
   const archivePath = archivePathFor(manifest.sha256)
