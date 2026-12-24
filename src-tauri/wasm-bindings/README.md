@@ -80,8 +80,9 @@ Windows fixes carried forward from the experiment and validated here:
 - The selected Python is put first on PATH. A cached `python3.cmd` maps Skia's
   hard-coded command to that Python on Windows.
 - Bindgen receives Emscripten's compatibility include directory.
-- JavaScript-based C++ exceptions (`-fexceptions`) are used instead of native
-  Wasm exception instructions, which are not supported by Safari 15.0–15.1.
+- JavaScript-based C++ exceptions (`-fexceptions`) are enabled at compile and
+  link time instead of native Wasm exception instructions, which Safari 15.0–15.1
+  does not support.
 - WASM SIMD is disabled in Rust, Emscripten, and the Skia source build because
   Safari added SIMD support in 16.4.
 

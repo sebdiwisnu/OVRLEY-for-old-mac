@@ -7,7 +7,7 @@ rustflags = [
   "-C",
   "link-arg=-sMIN_SAFARI_VERSION=150000",
   "-C",
-  "link-arg=-sWASM_LEGACY_EXCEPTIONS=1",
+  "link-arg=-fexceptions",
   "-C",
   "link-arg=-mno-simd128",
   "-C",
