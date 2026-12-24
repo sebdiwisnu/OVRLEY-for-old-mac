@@ -55,20 +55,25 @@ jobs:
 
       - name: Install Skia build dependencies
         run: |
+          set -x
           sudo apt-get update
           sudo apt-get install -y libclang-dev llvm-dev ninja-build
           if apt-cache show libclang1-21 >/dev/null 2>&1; then
             sudo apt-get install -y libclang1-21
           fi
-          libdirs=(/usr/lib /usr/lib/x86_64-linux-gnu /usr/local)
-          for llvm_libdir in /usr/lib/llvm-*/lib; do
-            [[ -d "$llvm_libdir" ]] && libdirs+=("$llvm_libdir")
-          done
+          find /usr/lib /usr/local /etc/alternatives -name '*clang*' -print 2>/dev/null || true
+          llvm-config --libdir 2>/dev/null || true
+          libdirs=()
           if command -v llvm-config >/dev/null 2>&1 && llvm_libdir="$(llvm-config --libdir 2>/dev/null)" && [[ -d "$llvm_libdir" ]]; then
             libdirs+=("$llvm_libdir")
           fi
+          for llvm_libdir in /usr/lib/llvm-*/lib; do
+            [[ -d "$llvm_libdir" ]] && libdirs+=("$llvm_libdir")
+          done
+          libdirs+=(/usr/lib/x86_64-linux-gnu /usr/local /etc/alternatives /usr/lib)
           libclang="$(find -L "${libdirs[@]}" -type f \( -name 'libclang.so*' -o -name 'libclang-[0-9]*.so*' \) -print -quit 2>/dev/null)"
           if [[ -z "$libclang" ]]; then
+            echo 'ERROR: bindgen requires a shared libclang (.so); no matching library was found in the configured search directories.' >&2
             echo 'No shared libclang library was found. Installed package and search diagnostics:' >&2
             dpkg-query -W -f='${Package} ${Version}\n' 'libclang*' 'llvm*' 2>&1 || true
             if command -v llvm-config >/dev/null 2>&1; then
