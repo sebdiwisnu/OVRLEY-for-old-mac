@@ -57,17 +57,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libclang-dev llvm-dev ninja-build
-          libdirs=(/usr/lib /usr/local)
+          if apt-cache show libclang1-21 >/dev/null 2>&1; then
+            sudo apt-get install -y libclang1-21
+          fi
+          libdirs=(/usr/lib /usr/lib/x86_64-linux-gnu /usr/local)
+          for llvm_libdir in /usr/lib/llvm-*/lib; do
+            [[ -d "$llvm_libdir" ]] && libdirs+=("$llvm_libdir")
+          done
           if command -v llvm-config >/dev/null 2>&1 && llvm_libdir="$(llvm-config --libdir 2>/dev/null)" && [[ -d "$llvm_libdir" ]]; then
             libdirs+=("$llvm_libdir")
           fi
-          libclang="$(find -L "${libdirs[@]}" -type f -name 'libclang.so*' -print -quit 2>/dev/null)"
+          libclang="$(find -L "${libdirs[@]}" -type f \( -name 'libclang.so*' -o -name 'libclang-[0-9]*.so*' \) -print -quit 2>/dev/null)"
           if [[ -z "$libclang" ]]; then
+            echo 'No shared libclang library was found. Installed package and search diagnostics:' >&2
+            dpkg-query -W -f='${Package} ${Version}\n' 'libclang*' 'llvm*' 2>&1 || true
+            if command -v llvm-config >/dev/null 2>&1; then
+              echo "llvm-config: $(command -v llvm-config)" >&2
+              llvm-config --version --libdir >&2 || true
+            else
+              echo 'llvm-config: not found' >&2
+            fi
+            for libdir in /usr/lib/llvm-*/lib /usr/lib/x86_64-linux-gnu; do
+              if [[ -d "$libdir" ]]; then
+                echo "Libraries under $libdir:" >&2
+                find -L "$libdir" -maxdepth 2 -type f \( -name 'libclang*.so*' -o -name 'libclang.a' \) -print >&2
+              fi
+            done
             static_libclang="$(find -L "${libdirs[@]}" -type f -name 'libclang.a' -print -quit 2>/dev/null)"
             if [[ -n "$static_libclang" ]]; then
               echo "Only static libclang was found at $static_libclang; bindgen requires the shared library." >&2
             else
-              echo 'libclang shared library was not found under /usr/lib, /usr/local, or llvm-config --libdir.' >&2
+              echo 'No shared libclang library was found under /usr/lib, /usr/local, or llvm-config --libdir.' >&2
             fi
             exit 1
           fi
