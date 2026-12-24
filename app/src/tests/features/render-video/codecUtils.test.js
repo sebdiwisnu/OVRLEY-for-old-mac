@@ -1,25 +1,25 @@
 import { describe, expect, test } from 'vite-plus/test'
-import { getFirstAvailableAcceleration } from '@/features/render-video/utils/codecUtils'
+import { getFirstAvailableAcceleration, getVisibleAccelerationOptions } from '@/features/render-video/utils/codecUtils'
 import { OUTPUT_FORMATS_BY_VALUE } from '@/features/render-video/data/renderConstants'
 
-describe('VideoToolbox availability', () => {
-  test('selects VideoToolbox on macOS when its encoder probe succeeds', () => {
+describe('macOS composite acceleration', () => {
+  test('uses CPU for MP4 even when VideoToolbox is available', () => {
     const availableCodecs = {
       h264Videotoolbox: true,
       videotoolbox: true,
       libx264: true,
     }
 
-    expect(getFirstAvailableAcceleration(OUTPUT_FORMATS_BY_VALUE.h264, 'macos', availableCodecs).value).toBe('videotoolbox')
+    expect(getVisibleAccelerationOptions(OUTPUT_FORMATS_BY_VALUE.h264, 'macos', availableCodecs).map(({ value }) => value)).toEqual(['cpu'])
+    expect(getFirstAvailableAcceleration(OUTPUT_FORMATS_BY_VALUE.h264, 'macos', availableCodecs).value).toBe('cpu')
   })
 
-  test('falls back to CPU when the VideoToolbox encoder probe fails', () => {
+  test('keeps VideoToolbox available for transparent ProRes exports', () => {
     const availableCodecs = {
-      h264Videotoolbox: false,
-      videotoolbox: false,
-      libx264: true,
+      proresVideotoolbox: true,
+      videotoolbox: true,
     }
 
-    expect(getFirstAvailableAcceleration(OUTPUT_FORMATS_BY_VALUE.h264, 'macos', availableCodecs).value).toBe('cpu')
+    expect(getFirstAvailableAcceleration(OUTPUT_FORMATS_BY_VALUE.prores, 'macos', availableCodecs).value).toBe('videotoolbox')
   })
 })

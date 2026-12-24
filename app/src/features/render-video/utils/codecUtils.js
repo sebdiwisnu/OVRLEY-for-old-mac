@@ -187,7 +187,8 @@ export function getVisibleAccelerationOptions(format, platformOs, availableCodec
   return ACCELERATION_OPTIONS.filter((option) => {
     const codecSupported = Object.hasOwn(format.codecs, option.value)
     const platformVisible = isAccelerationPotentiallyVisible(option, platformOs)
-    return codecSupported && platformVisible
+    const macosCompositeVideoToolboxDisabled = format.group === 'mp4' && platformOs === 'macos' && option.value === 'videotoolbox'
+    return codecSupported && platformVisible && !macosCompositeVideoToolboxDisabled
   }).map((option) => {
     const codecSupported = Object.hasOwn(format.codecs, option.value)
     const platformVisible = isAccelerationPotentiallyVisible(option, platformOs)
