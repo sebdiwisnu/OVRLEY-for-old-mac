@@ -64,8 +64,8 @@ the usual MSVC Rust build tools. Skia compilation needs several GB of disk space
 and network access on first use.
 
 The script prepares pinned rust-skia/Skia, GN and Skia dependencies beneath
-`src-tauri/target/wasm-toolchain`, compiles scalar Skia with JavaScript-based
-C++ exceptions for Safari 15 compatibility, exports the bundle to
+`src-tauri/target/wasm-toolchain`, compiles scalar Skia with Wasm C++ exceptions
+for Safari 15.2 compatibility, exports the bundle to
 `vendor/skia-wasm`, and copies upstream licenses. That source build cache is
 separate from daily bindings builds. Review and commit the archive, manifest
 and notices together after regeneration.
