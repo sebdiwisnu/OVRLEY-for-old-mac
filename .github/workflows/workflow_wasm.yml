@@ -56,9 +56,21 @@ jobs:
       - name: Install Skia build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libclang-dev ninja-build
-          libclang="$(find /usr/lib -name 'libclang.so*' -type f -print -quit)"
-          [[ -n "$libclang" ]] || { echo 'libclang shared library was not found.' >&2; exit 1; }
+          sudo apt-get install -y libclang-dev llvm-dev ninja-build
+          libdirs=(/usr/lib /usr/local)
+          if command -v llvm-config >/dev/null 2>&1 && llvm_libdir="$(llvm-config --libdir 2>/dev/null)" && [[ -d "$llvm_libdir" ]]; then
+            libdirs+=("$llvm_libdir")
+          fi
+          libclang="$(find -L "${libdirs[@]}" -type f -name 'libclang.so*' -print -quit 2>/dev/null)"
+          if [[ -z "$libclang" ]]; then
+            static_libclang="$(find -L "${libdirs[@]}" -type f -name 'libclang.a' -print -quit 2>/dev/null)"
+            if [[ -n "$static_libclang" ]]; then
+              echo "Only static libclang was found at $static_libclang; bindgen requires the shared library." >&2
+            else
+              echo 'libclang shared library was not found under /usr/lib, /usr/local, or llvm-config --libdir.' >&2
+            fi
+            exit 1
+          fi
           echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
 
       - name: Rebuild Skia for Safari 15
