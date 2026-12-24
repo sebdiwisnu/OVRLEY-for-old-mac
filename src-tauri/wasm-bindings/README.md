@@ -81,8 +81,8 @@ Windows fixes carried forward from the experiment and validated here:
   hard-coded command to that Python on Windows.
 - Bindgen receives Emscripten's compatibility include directory.
 - JavaScript-based C++ exceptions (`-fexceptions`) are enabled at compile and
-  link time instead of native Wasm exception instructions, which Safari 15.0–15.1
-  does not support.
+  link time with `-sDISABLE_EXCEPTION_CATCHING=0`; native Wasm exception
+  handling is disabled with `-sWASM_LEGACY_EXCEPTIONS=0` for Safari 15.0–15.1.
 - Cargo's Emscripten linker shim removes the deprecated `-sWASM_BIGINT` argument
   injected by Rust 1.98.1 before invoking `em++`.
 - WASM SIMD is disabled in Rust, Emscripten, and the Skia source build because

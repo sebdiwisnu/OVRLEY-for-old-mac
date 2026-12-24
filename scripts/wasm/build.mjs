@@ -12,8 +12,14 @@ export const revision = 'b7f043e0b1e2a850e702245de811f01df1f6b0ff'
 export const rustVersion = readFileSync(join(root, 'rust-toolchain.toml'), 'utf8').match(/^channel = "(.+)"$/m)[1]
 export const emscriptenVersion = '6.0.9'
 export const safariVersion = '150000'
-export const wasmCflags = ['-fexceptions', '-mno-simd128']
-export const wasmLinkFlags = [`-sMIN_SAFARI_VERSION=${safariVersion}`, '-fexceptions', '-mno-simd128']
+export const wasmCflags = ['-fexceptions', '-sDISABLE_EXCEPTION_CATCHING=0', '-sWASM_LEGACY_EXCEPTIONS=0', '-mno-simd128']
+export const wasmLinkFlags = [
+  `-sMIN_SAFARI_VERSION=${safariVersion}`,
+  '-fexceptions',
+  '-sDISABLE_EXCEPTION_CATCHING=0',
+  '-sWASM_LEGACY_EXCEPTIONS=0',
+  '-mno-simd128',
+]
 export const vendorDir = join(root, 'vendor', 'skia-wasm')
 export const archivePathFor = (sha256) => {
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Invalid Skia bundle SHA-256 in manifest.')
