@@ -36,16 +36,16 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: wasm-safari15-js-exceptions-v2
+          key: wasm-safari152-wasm-exceptions
           workspaces: 'src-tauri/wasm-bindings -> ../target/wasm-bindings'
 
-      - name: Cache Safari-compatible Skia bundle build
+      - name: Cache Safari 15.2-compatible Skia bundle build
         uses: actions/cache@v4
         with:
           path: |
             src-tauri/target/wasm-toolchain
             vendor/skia-wasm
-          key: wasm-skia-safari-15-js-exceptions-v2-${{ hashFiles('scripts/wasm/build-skia.mjs', 'scripts/wasm/build.mjs', 'scripts/wasm/emscripten-linker.mjs', 'rust-toolchain.toml') }}
+          key: wasm-skia-safari-15-2-wasm-exceptions-${{ hashFiles('scripts/wasm/build-skia.mjs', 'scripts/wasm/build.mjs', 'scripts/wasm/emscripten-linker.mjs', 'rust-toolchain.toml') }}
 
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
@@ -98,7 +98,7 @@ jobs:
           fi
           echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
 
-      - name: Rebuild Skia for Safari 15
+      - name: Rebuild Skia for Safari 15.2
         run: node scripts/wasm/build-skia.mjs
 
       - name: Build WASM bindings

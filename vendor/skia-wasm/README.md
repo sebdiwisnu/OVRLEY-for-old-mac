@@ -36,12 +36,11 @@ consumption of the stored archive. See
 
 Safari did not support WebAssembly SIMD until Safari 16.4, so the source build
 uses `-mno-simd128` and does not enable SSE raster paths. C++ exceptions use
-Emscripten's JavaScript-based `-fexceptions` mode instead of native Wasm
-exception instructions. `-fexceptions` and
-`-sDISABLE_EXCEPTION_CATCHING=0` are enabled at compile and link time, while
-`-sWASM_LEGACY_EXCEPTIONS=0` disables native Wasm exception handling. The
-application linker targets Safari 15.0. The generated manifest records the Skia
-compile and link flags; rebuild this bundle whenever those flags change.
+Emscripten's Wasm exception mode consistently at compile and link time via
+`-fwasm-exceptions` and `-sWASM_LEGACY_EXCEPTIONS=1`. The application linker
+targets Safari 15.2, the minimum version supported by this exception mode. The
+generated manifest records the Skia compile and link flags; rebuild this bundle
+whenever those flags change.
 
 The source builder still applies
 `scripts/wasm/skcms-emscripten-intrinsics.patch` to omit skcms's extra Clang

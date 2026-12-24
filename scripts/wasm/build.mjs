@@ -11,13 +11,12 @@ export const revision = 'b7f043e0b1e2a850e702245de811f01df1f6b0ff'
 /** The repo's single Rust toolchain, which the stored Skia archive must have been built with. */
 export const rustVersion = readFileSync(join(root, 'rust-toolchain.toml'), 'utf8').match(/^channel = "(.+)"$/m)[1]
 export const emscriptenVersion = '6.0.9'
-export const safariVersion = '150000'
-export const wasmCflags = ['-fexceptions', '-sDISABLE_EXCEPTION_CATCHING=0', '-sWASM_LEGACY_EXCEPTIONS=0', '-mno-simd128']
+export const safariVersion = '150200'
+export const wasmCflags = ['-fwasm-exceptions', '-sWASM_LEGACY_EXCEPTIONS=1', '-mno-simd128']
 export const wasmLinkFlags = [
   `-sMIN_SAFARI_VERSION=${safariVersion}`,
-  '-fexceptions',
-  '-sDISABLE_EXCEPTION_CATCHING=0',
-  '-sWASM_LEGACY_EXCEPTIONS=0',
+  '-fwasm-exceptions',
+  '-sWASM_LEGACY_EXCEPTIONS=1',
   '-mno-simd128',
 ]
 export const vendorDir = join(root, 'vendor', 'skia-wasm')
